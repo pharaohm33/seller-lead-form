@@ -207,6 +207,8 @@ function doPost(e) {
         return jsonOut(withSession(body, adminDeleteOffer));
       case 'adminAddSubmissionToCrm':
         return jsonOut(withSession(body, adminAddSubmissionToCrm));
+      case 'adminCreateLeadFromOffer':
+        return jsonOut(withSession(body, adminCreateLeadFromOffer));
       case 'adminGetPreLoi':
         return jsonOut(withSession(body, adminGetPreLoi));
       case 'adminGetPreLoiEntry':
@@ -1265,6 +1267,44 @@ function adminAddSubmissionToCrm(body) {
     writeCrmRow(subSheet, row._row, { 'Lead ID': leadId });
     logPreLoi('to-crm submission', { crmId: row['CRM ID'], street: row['Street Address'], city: row['City'], state: row['State'], zip: row['Zip'] }, body.status, 'submission ' + body.submissionId + ' -> lead ' + leadId);
     return { ok: true, leadId: leadId, how: 'added' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// A sent offer that has no lead and no submission at its address (it was made by the browser agent from a saved Pre-LOI, or typed into Offers Sent) cannot be moved to a stage, because a stage lives on a lead.
+// This files a lead for it from what the offer and its Pre-LOI already say, at the stage asked for, links the offer to it and notes where it came from. It sends nothing (no email, no beehiiv).
+// If a lead is already at that address it is moved to the stage instead (never a second lead for the same property). Only SendMySeller (acquisition) stages are accepted.
+function adminCreateLeadFromOffer(body) {
+  if (STATUS_SORT_ORDER.indexOf(body.status) === -1) return { ok: false, error: 'Pick one of the CRM stages.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sheet = getSheet(OFFERS_SHEET, OFFER_COLUMNS);
+    const offer = sheetToObjects(sheet).filter(function (r) { return r['Offer ID'] === body.offerId && !r['Deleted At']; })[0];
+    if (!offer) return { ok: false, error: 'Offer not found.' };
+    const key = addrKey(offer['Street Address'], offer['Zip'], offer['City'], offer['State']);
+    if (!offerKeyOk(key)) return { ok: false, error: 'The offer needs a street and a city or zip.' };
+    const have = leadAtKey(key);
+    if (have) {
+      const r = have['Status'] === body.status ? { ok: true } : updateStatus({ leadId: have['Lead ID'], status: body.status });
+      if (r.ok && !offer['Lead ID']) writeCrmRow(sheet, offer._row, { 'Lead ID': have['Lead ID'] });
+      return r.ok ? { ok: true, leadId: have['Lead ID'], how: 'moved' } : r;
+    }
+    const pre = sheetToObjects(getSheet(CRM_SHEET, CRM_COLUMNS)).filter(function (r) { return addrKey(r['Street Address'], r['Zip'], r['City'], r['State']) === key && !String(r['Status']).match(/deleted/i); })
+      .sort(function (x, y) { return String(y['Updated At']).localeCompare(String(x['Updated At'])); })[0] || null;
+    const sentTo = ((String(offer['Sent To'] || '').match(/[^\s<>,;]+@[^\s<>,;]+\.[A-Za-z]{2,}/) || [''])[0]).toLowerCase();      // "Hunter <hunter@x.com>" -> hunter@x.com
+    const d = {
+      role: 'Wholesaler', name: (pre && pre['Seller Contact Name']) || sentTo || 'Offer recipient', email: sentTo || (pre && pre['Seller Contact Email']) || (pre && pre['Owner Email']) || '',
+      sellerContactName: (pre && pre['Seller Contact Name']) || '', sellerContactPhone: (pre && pre['Seller Contact Phone']) || '', sellerContactEmail: (pre && pre['Seller Contact Email']) || sentTo,
+      street: offer['Street Address'], city: offer['City'], state: offer['State'], zip: offer['Zip'],
+      assetType: (pre && pre['Asset Type']) || '', askingPrice: (pre && pre['Asking Price']) || '', marketStatus: 'On-Market', units: ''
+    };
+    const leadId = writeLeadRow(d, body.status);
+    writeCrmRow(sheet, offer._row, { 'Lead ID': leadId, 'CRM ID': offer['CRM ID'] || (pre ? pre['CRM ID'] : '') });
+    addNote({ leadId: leadId, isPrivate: true, note: 'Lead made from the offer sent ' + String(offer['Sent At']).slice(0, 10) + (sentTo ? ' to ' + sentTo : '') + ' (no form submission existed for this property).' });
+    logPreLoi('offer lead created', { crmId: pre ? pre['CRM ID'] : '', street: offer['Street Address'], city: offer['City'], state: offer['State'], zip: offer['Zip'] }, body.status, 'offer ' + body.offerId + ' -> lead ' + leadId);
+    return { ok: true, leadId: leadId, how: 'created' };
   } finally {
     lock.releaseLock();
   }

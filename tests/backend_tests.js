@@ -213,6 +213,19 @@ function tests(M) {
   updateStatus({ leadId: oLead.leadId, status: 'Dead' });
   const gDead = adminCheckOffer({ address: '40 Offer St, Tucson, AZ 85720' });
   check('gate: a Dead lead blocks a new offer too', gDead.status === 'in_crm' && gDead.allowed === false && gDead.stage === 'Dead', { gDead });
+
+  // 13b. an offer with no lead and no submission (made by the agent) gets a lead when a stage is set
+  const nl = adminRecordOffers({ offers: [{ address: '77 Lone Offer Rd, Tucson, AZ 85730', sentAt: '2026-11-25T15:00:00.000Z', sentTo: 'Hunter <hunter@broker.com>', fromAccount: 'old@gmail.com', subject: 'LOI for 77 Lone Offer Rd', messageKey: 'old@gmail.com|lone1' }] });
+  const nlOffer = adminGetOffers({}).offers.find(o => /77 Lone/.test(o.street));
+  check('setup: an offer with no lead and no submission', nl.ok && nlOffer && !nlOffer.leadId && !nlOffer.submissionId, { nlOffer });
+  check('a lead cannot be made at a stage that does not exist (a SendMyBuyer word like Sold)', adminCreateLeadFromOffer({ offerId: nlOffer.offerId, status: 'Sold' }).ok === false && leadRows().filter(l => /77 Lone/.test(l['Street Address'])).length === 0, {});
+  check('an unknown offer is refused', adminCreateLeadFromOffer({ offerId: 'nope', status: 'Negotiation' }).ok === false, {});
+  const lone = adminCreateLeadFromOffer({ offerId: nlOffer.offerId, status: 'Negotiation' });
+  const loneLead = leadRows().find(l => l['Lead ID'] === lone.leadId);
+  check('the lead is made at the stage asked for, from the offer, and the offer is linked to it', lone.ok && lone.how === 'created' && loneLead['Status'] === 'Negotiation' && loneLead['Street Address'] === '77 Lone Offer Rd' && loneLead['Seller Contact Email'] === 'hunter@broker.com' && adminGetOffers({}).offers.find(o => /77 Lone/.test(o.street)).leadId === lone.leadId, { lone, loneLead });
+  check('it notes where the lead came from, and sends no email and calls no beehiiv', getLeads({}).leads.find(l => l['Lead ID'] === lone.leadId).notes.some(n => /Lead made from the offer/.test(n.note)) && M.mails() === 0, {});
+  const lone2 = adminCreateLeadFromOffer({ offerId: nlOffer.offerId, status: 'Verbally Accepted But Not Signed' });
+  check('asking again moves the same lead, never a second lead for the property', lone2.ok && lone2.how === 'moved' && lone2.leadId === lone.leadId && leadRows().filter(l => /77 Lone/.test(l['Street Address'])).length === 1 && leadRows().find(l => l['Lead ID'] === lone.leadId)['Status'] === 'Verbally Accepted But Not Signed', { lone2 });
   updateStatus({ leadId: oLead.leadId, status: 'New' });
   check('gate: even a brand-new lead with no offer on file blocks', adminCheckOffer({ address: '40 Offer St, Tucson, AZ 85720' }).status === 'in_crm', {});
   adminRecordOffers({ offers: [{ address: '40 Offer St, Tucson, AZ 85720', sentAt: '2026-10-30T10:00:00.000Z', sentTo: 'rita@broker.com', fromAccount: 'old@gmail.com', subject: 'LOI for 40 Offer St', messageKey: 'old@gmail.com|ghi' }] });
@@ -248,7 +261,7 @@ function tests(M) {
   check('an override works for an address with no offer yet and an empty request is refused', adminAllowNewOffer({ address: '77 Fresh Rd, Tucson, AZ 85720' }).ok && adminAllowNewOffer({}).ok === false, {});
   const leadWithOffer = getLeads({}).leads.find(l => l['Lead ID'] === oLead.leadId);
   check('Leads tab: the lead carries the offer that went out for its address (count, when, to whom, waiting)', !!leadWithOffer.offer && leadWithOffer.offer.count >= 1 && leadWithOffer.offer.sentTo === 'rita@broker.com' && leadWithOffer.offer.respondedAt === '', { offer: leadWithOffer && leadWithOffer.offer });
-  check('Leads tab: a lead with no offer has none', !getLeads({}).leads.some(l => !/40 Offer/.test(l['Street Address']) && l.offer), {});
+  check('Leads tab: a lead with no offer has none', !getLeads({}).leads.some(l => !/40 Offer|77 Lone/.test(l['Street Address']) && l.offer), {});
   const og = adminGetOffers({ q: '40 offer' }).offers.find(o => o.sentTo === 'rita@broker.com');
   check('Offers Sent tab: each offer shows its lead and that lead\'s stage, and the submission it could be added from', og.leadId === oLead.leadId && og.leadStatus === leadRows().find(l => l['Lead ID'] === oLead.leadId)['Status'] && og.submissionId === o1.submissionId, { og });
   // every tab says the same thing about a property: its Lead (stage) and its newest offer
