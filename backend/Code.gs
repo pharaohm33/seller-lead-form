@@ -209,6 +209,8 @@ function doPost(e) {
         return jsonOut(withSession(body, adminAddSubmissionToCrm));
       case 'adminCreateLeadFromOffer':
         return jsonOut(withSession(body, adminCreateLeadFromOffer));
+      case 'adminCreateLead':
+        return jsonOut(withSession(body, adminCreateLead));
       case 'adminGetPreLoi':
         return jsonOut(withSession(body, adminGetPreLoi));
       case 'adminGetPreLoiEntry':
@@ -1304,6 +1306,37 @@ function adminCreateLeadFromOffer(body) {
     writeCrmRow(sheet, offer._row, { 'Lead ID': leadId, 'CRM ID': offer['CRM ID'] || (pre ? pre['CRM ID'] : '') });
     addNote({ leadId: leadId, isPrivate: true, note: 'Lead made from the offer sent ' + String(offer['Sent At']).slice(0, 10) + (sentTo ? ' to ' + sentTo : '') + ' (no form submission existed for this property).' });
     logPreLoi('offer lead created', { crmId: pre ? pre['CRM ID'] : '', street: offer['Street Address'], city: offer['City'], state: offer['State'], zip: offer['Zip'] }, body.status, 'offer ' + body.offerId + ' -> lead ' + leadId);
+    return { ok: true, leadId: leadId, how: 'created' };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Adds one lead straight to the CRM at a stage, for a deal that has no offer, no submission and no Pre-LOI (for example a deal looked at and passed on, kept as Dead so it is not looked at again).
+// body: { street, city, state, zip, status, assetType, askingPrice, units, contactName, contactEmail, note }. A property already in the CRM is moved to the stage instead of getting a second lead. It sends nothing.
+function adminCreateLead(body) {
+  if (STATUS_SORT_ORDER.indexOf(body.status) === -1) return { ok: false, error: 'Pick one of the CRM stages.' };
+  const key = addrKey(body.street, body.zip, body.city, body.state);
+  if (!offerKeyOk(key)) return { ok: false, error: 'The lead needs a street (or deal name) and a city or zip.' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const have = leadAtKey(key);
+    if (have) {
+      const r = have['Status'] === body.status ? { ok: true } : updateStatus({ leadId: have['Lead ID'], status: body.status });
+      return r.ok ? { ok: true, leadId: have['Lead ID'], how: 'moved' } : r;
+    }
+    const email = String(body.contactEmail || '').trim().toLowerCase();
+    const d = {
+      role: 'Wholesaler', name: String(body.contactName || '').trim() || email || 'Added by hand', email: email,
+      sellerContactName: String(body.contactName || '').trim(), sellerContactPhone: '', sellerContactEmail: email,
+      street: String(body.street).trim(), city: String(body.city || '').trim(), state: String(body.state || '').trim(), zip: String(body.zip || '').trim(),
+      assetType: String(body.assetType || ''), askingPrice: String(body.askingPrice || ''), marketStatus: 'On-Market', units: String(body.units || '')
+    };
+    const leadId = writeLeadRow(d, body.status);
+    const note = String(body.note || '').trim();
+    addNote({ leadId: leadId, isPrivate: true, note: 'Lead added by hand at ' + body.status + ' (no offer, submission or Pre-LOI existed for this property).' + (note ? ' ' + note : '') });
+    logPreLoi('lead added by hand', { crmId: '', street: d.street, city: d.city, state: d.state, zip: d.zip }, body.status, 'lead ' + leadId);
     return { ok: true, leadId: leadId, how: 'created' };
   } finally {
     lock.releaseLock();

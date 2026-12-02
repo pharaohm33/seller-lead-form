@@ -226,6 +226,14 @@ function tests(M) {
   check('it notes where the lead came from, and sends no email and calls no beehiiv', getLeads({}).leads.find(l => l['Lead ID'] === lone.leadId).notes.some(n => /Lead made from the offer/.test(n.note)) && M.mails() === 0, {});
   const lone2 = adminCreateLeadFromOffer({ offerId: nlOffer.offerId, status: 'Verbally Accepted But Not Signed' });
   check('asking again moves the same lead, never a second lead for the property', lone2.ok && lone2.how === 'moved' && lone2.leadId === lone.leadId && leadRows().filter(l => /77 Lone/.test(l['Street Address'])).length === 1 && leadRows().find(l => l['Lead ID'] === lone.leadId)['Status'] === 'Verbally Accepted But Not Signed', { lone2 });
+  // 13c. a lead added by hand at a stage, for a deal with no offer, submission or Pre-LOI
+  check('a hand-added lead needs a real stage (not a SendMyBuyer word) and an address', adminCreateLead({ street: '9 Hand Add Pkwy', city: 'Kent', state: 'WA', status: 'Sold' }).ok === false && adminCreateLead({ street: '', city: 'Kent', status: 'Dead' }).ok === false && adminCreateLead({ street: '9 Hand Add Pkwy', status: 'Dead' }).ok === false, {});
+  const haMails = M.mails();
+  const ha = adminCreateLead({ street: 'Hand Add Portfolio', city: 'Federal Way & Kent', state: 'WA', status: 'Dead', assetType: 'Commercial', askingPrice: '39950000', contactEmail: 'Agent@Broker.com', note: 'Debt too high.' });
+  const haLead = leadRows().find(l => l['Lead ID'] === ha.leadId);
+  check('the lead is made Dead with the details and a private note, sending nothing', ha.ok && ha.how === 'created' && haLead['Status'] === 'Dead' && haLead['Street Address'] === 'Hand Add Portfolio' && haLead['Seller Contact Email'] === 'agent@broker.com' && getLeads({}).leads.find(l => l['Lead ID'] === ha.leadId).notes.some(n => /added by hand/.test(n.note) && /Debt too high/.test(n.note)) && M.mails() === haMails, { ha, haLead });
+  const ha2 = adminCreateLead({ street: 'Hand Add Portfolio', city: 'Federal Way & Kent', state: 'WA', status: 'Dead' });
+  check('asking again never makes a second lead for the property', ha2.ok && ha2.how === 'moved' && leadRows().filter(l => /Hand Add Portfolio/.test(l['Street Address'])).length === 1, { ha2 });
   updateStatus({ leadId: oLead.leadId, status: 'New' });
   check('gate: even a brand-new lead with no offer on file blocks', adminCheckOffer({ address: '40 Offer St, Tucson, AZ 85720' }).status === 'in_crm', {});
   adminRecordOffers({ offers: [{ address: '40 Offer St, Tucson, AZ 85720', sentAt: '2026-10-30T10:00:00.000Z', sentTo: 'rita@broker.com', fromAccount: 'old@gmail.com', subject: 'LOI for 40 Offer St', messageKey: 'old@gmail.com|ghi' }] });
