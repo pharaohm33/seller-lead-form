@@ -48,13 +48,20 @@
   header.top {
     background: var(--ink);
     color: #fff;
-    padding: 16px 24px;
+    padding: 14px 24px 16px;
     display: flex;
-    justify-content: space-between;
-    align-items: center;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
     box-shadow: 0 1px 0 rgba(0,0,0,0.15);
   }
-  header.top h1 { font-size: 19px; margin: 0; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
+  header.top h1 { font-size: 20px; margin: 0; font-weight: 600; letter-spacing: -0.01em; }
+  header.top .top-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+  header.top .top-actions button, header.top .top-actions a { white-space: nowrap; }
+  header.top .top-actions .top-spacer { flex: 1 1 auto; }
+  header.top .top-cta { background: #1f6f4a; color: #fff; text-decoration: none; font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 7px; }
+  header.top .top-cta:hover { background: #195c3d; }
+  header.top .top-link { color: rgba(255,255,255,0.7); font-size: 13px; text-decoration: underline; padding: 0 4px; }
   header.top button {
     background: rgba(255,255,255,0.04);
     border: 1px solid rgba(255,255,255,0.22);
@@ -68,8 +75,10 @@
     transition: background 0.15s, border-color 0.15s;
   }
   @media (max-width: 480px) {
-    header.top { padding: 12px 14px; gap: 8px; }
-    header.top h1 { font-size: 13px; }
+    header.top { padding: 12px 14px; gap: 10px; }
+    header.top h1 { font-size: 16px; }
+    header.top .top-actions { gap: 6px; }
+    header.top .top-cta { font-size: 12px; padding: 7px 10px; }
     header.top button { padding: 6px 9px; font-size: 11px; }
   }
   header.top button:hover { background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.35); }
@@ -248,9 +257,10 @@
 
 <header class="top">
   <h1>SendMySeller - Sell Your Property & Wholesale Acquisition Team</h1>
-  <div style="display:flex; gap:8px; align-items:center;">
-    <a href="https://partners.sendmyseller.com" target="_blank" rel="noopener" style="background:#1f6f4a;color:#fff;text-decoration:none;font-size:13px;font-weight:600;padding:7px 12px;border-radius:6px;white-space:nowrap;">Wholesalers: Get Deals Under LOI With Us</a>
-    <a href="https://sendmybuyer.com" target="_blank" rel="noopener" class="small-muted">Send Buyers/Buy Deals</a>
+  <div class="top-actions">
+    <a href="https://partners.sendmyseller.com" target="_blank" rel="noopener" class="top-cta">Wholesalers: Get Deals Under LOI With Us</a>
+    <a href="https://sendmybuyer.com" target="_blank" rel="noopener" class="top-link">Send Buyers/Buy Deals</a>
+    <span class="top-spacer"></span>
     <button id="restart-btn">Restart</button>
     <div class="save-menu-wrap">
       <button id="save-progress-btn" aria-haspopup="true" aria-expanded="false">Save My Progress &#9662;</button>
