@@ -559,6 +559,11 @@ const steps = [
           discussed and confirmed directly with the admin you're in contact with before anything closes.
           Nothing submitted here is a binding offer.
         </div>
+        <div class="banner info">
+          <strong>Wholesaler or bird dog looking for our seller carryback buy box?</strong>
+          <a href="https://partners.sendmyseller.com" target="_blank" rel="noopener"><strong>Click here</strong></a>
+          for the buy box, step-by-step guide, deal checker and LOI generator.
+        </div>
         <p>Admin contact: <strong>${ADMIN_CONTACT_PHONE}</strong></p>
         <p class="hint">This should take about 5 minutes. You can identify yourself as the seller, or as a
         connector/bird dog, wholesaler, realtor, consultant, associate, or referral bringing us a seller.</p>
