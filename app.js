@@ -560,9 +560,10 @@ const steps = [
           Nothing submitted here is a binding offer.
         </div>
         <div class="banner info">
-          <strong>Wholesaler or bird dog looking for our seller carryback buy box?</strong>
-          <a href="https://partners.sendmyseller.com" target="_blank" rel="noopener"><strong>Click here</strong></a>
-          for the buy box, step-by-step guide, deal checker and LOI generator.
+          <strong>Wholesalers and bird dogs: get your deals under LOI with us.</strong>
+          Our seller carryback buy box, step-by-step guide, deal checker and LOI generator are here:
+          <a href="https://partners.sendmyseller.com" target="_blank" rel="noopener"><strong>click here</strong></a>.
+          Find a deal that fits, get the seller to sign the LOI, then send it to us and we take it from there.
         </div>
         <p>Admin contact: <strong>${ADMIN_CONTACT_PHONE}</strong></p>
         <p class="hint">This should take about 5 minutes. You can identify yourself as the seller, or as a
