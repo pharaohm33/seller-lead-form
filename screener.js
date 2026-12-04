@@ -812,7 +812,7 @@ function scrCompsPromptBase(d) {
   const details = d.beds && d.baths
     ? `${scrNum(d.beds)} bedroom(s), ${scrNum(d.baths)} bathroom(s), ${d.sqft ? d.sqft + " square feet" : "[SQUARE FEET]"}`
     : (d.sqft ? `${d.sqft} square feet` : "[BEDROOMS/BATHROOMS/SQUARE FEET]");
-  return compsPromptResidential(scrAddressLine(d), details, "");
+  return compsPromptResidential(scrAddressLine(d), details, d.price ? `\n- Subject's asking price: $${Number(d.price).toLocaleString()}` : "");
 }
 
 function scrRehabPrompt(d, arvMid) { return scrRehabPromptBase(d, arvMid) + SCR_NO_WEB_LIST_END; }

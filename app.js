@@ -15,7 +15,7 @@ For land, what a comp has in common matters more than how close it is. Search li
 1. Identical or equivalent zoning to the subject property — never treat a commercially-zoned parcel as comparable to a residentially-zoned one, even if they're next to each other.
 2. Comparable topography and usability — a flat, buildable lot is not comparable to a steep, unusable, or landlocked one without a clear value adjustment. Note each comp's topography and any notable features (wooded, cleared, waterfront, floodplain, etc.).
 3. Comparable access and utilities — road access (paved vs. dirt vs. none) and utility hookups (electric, water, septic/sewer) should be similar, or clearly flagged as different along with how that affects value.
-4. Similar in acreage (or square footage, for small in-town lots) to the subject property — avoid comps that are dramatically larger or smaller.
+4. Similar in size to the subject property — avoid comps that are dramatically larger or smaller. If the subject is over 1 acre, compare by acreage and price per acre. If it is 1 acre or less, compare by square footage and price per square foot.
 
 Only after a comp passes ALL four rules above should distance be weighed — prefer the closest qualifying comps, but a comp farther away that matches on zoning/topography/access beats a closer one that doesn't. Distance tiers as a rough guide: Urban/Dense Suburban — 0.25 to 1 mile; Suburban/Master-Planned — 1 to 2 miles; Rural/Unique Acreage — 3 to 10 miles (up to 30 miles in sparse markets with very few land sales). Always state each comp's straight-line distance and note if you had to go unusually far to find a qualifying match.
 
@@ -30,7 +30,7 @@ For each comp, list:
 - Straight-line distance from the subject address, in miles
 - Total acreage (and square footage, if it's a small lot)
 - Price per Acre (or Price per Square Foot for small lots) — show both the raw price and, for comps older than 6 months, the time-adjusted price
-- Acreage % difference vs the subject: (Comp - Subject) / Subject x 100
+- Size % difference vs the subject (acreage if the subject is over 1 acre, otherwise square footage): (Comp - Subject) / Subject x 100
 
 After listing the comps, calculate and show your work:
 1. Acreage Difference %: (Average Comp Acreage - Subject Acreage) / Subject Acreage x 100
@@ -41,7 +41,7 @@ If the value comes out lower than what you might initially expect, say so plainl
 At the very end of your response, after all analysis, output a structured summary block in EXACTLY this format (no deviations — this is machine-read):
 ---COMPS SUMMARY---
 SOLD COMPS:
-[For each sold comp: ADDRESS | PRICE | ACRES | PRICE/ACRE | DISTANCE | SOLD DATE (e.g. Jan 2025) | ACRES DIFF % (e.g. +12%)]
+[For each sold comp: ADDRESS | PRICE | ACRES | PRICE/ACRE | DISTANCE | SOLD DATE (e.g. Jan 2025) | ACRES DIFF % vs subject (e.g. +12%)]
 ACTIVE COMPS:
 [For each active/for-sale listing used: ADDRESS | PRICE | ACRES | PRICE/ACRE | DISTANCE | DAYS ON MARKET (e.g. 45 days) | ACRES DIFF %]
 AS-IS VALUE RANGE: $[low] to $[high]
@@ -61,7 +61,7 @@ Search live for up to 3 SOLD properties that meet ALL of these rules, most recen
 2. Within a MAXIMUM of 1-mile STRAIGHT-LINE distance from the subject address (as the crow flies, not driving distance) — this is a hard limit, not a target, closer is always better. State your estimated straight-line distance for each one explicitly, and flag it clearly if you had to go close to the 1-mile edge because nothing closer was available.
 3. In excellent, fully remodeled, or brand-new condition — skip anything described as a fixer-upper, needing TLC, sold as-is, or a renovation/investment project.
 4. Same bedroom and bathroom count as the subject property (or as close as possible) — no bedroom or bathroom additions or conversions are planned, so a comp with more beds or baths would overstate what this property can actually sell for as-is. Also ideally a small starter home or bungalow, similar in size and character to the subject property.
-5. Price per square foot within 10% (sold, active and pending alike): take the median price per square foot of your candidates and drop any comp more than 10% above or below it.
+5. Price per square foot within 10% of the SUBJECT's price per square foot (sold, active and pending alike): the subject's price per square foot is its list/asking price ÷ its square feet (use the asking price given above, or look it up on its listing). Drop any comp whose price per square foot is more than 10% above or below that. If the subject has no asking price anywhere, say so and use the median comp price per square foot as the benchmark instead.
 
 If this is a non-disclosure state and you can't find actual sold prices, use active for-sale listings instead that meet the other three rules, and clearly label them as asking prices, not confirmed sale prices.
 
@@ -70,7 +70,7 @@ For each comp, list:
 - Exact sale price (or asking price, if using the non-disclosure fallback), the exact date sold (or listed date for active comps), and for active for-sale listings also include how many days it has been on the market (days on market / DOM)
 - Estimated straight-line distance from the subject address, in miles
 - Bedrooms, bathrooms, and total square feet
-- Exact Price per Square Foot (price ÷ square feet) and its % difference from the median comp
+- Exact Price per Square Foot (price ÷ square feet) and its % difference vs the subject's price per square foot
 - Square footage % difference vs the subject: (Comp - Subject) / Subject x 100
 
 After listing the comps, calculate and show your work:
@@ -82,7 +82,7 @@ If the ARV comes out lower than what a bank's automated home value estimate woul
 At the very end of your response, after all analysis, output a structured summary block in EXACTLY this format (no deviations — this is machine-read):
 ---COMPS SUMMARY---
 SOLD COMPS:
-[For each sold comp: ADDRESS | PRICE | SQFT | PRICE/SQFT | BEDS | BATHS | DISTANCE | SOLD DATE (e.g. Jan 2025) | SQFT DIFF % (e.g. +8%) | PRICE/SQFT DIFF % (e.g. -3%)]
+[For each sold comp: ADDRESS | PRICE | SQFT | PRICE/SQFT | BEDS | BATHS | DISTANCE | SOLD DATE (e.g. Jan 2025) | SQFT DIFF % (e.g. +8%) | PRICE/SQFT DIFF % vs subject (e.g. -3%)]
 ACTIVE COMPS:
 [For each active/for-sale listing used: ADDRESS | PRICE | SQFT | PRICE/SQFT | BEDS | BATHS | DISTANCE | DAYS ON MARKET (e.g. 45 days) | SQFT DIFF % | PRICE/SQFT DIFF %]
 PENDING COMPS:
@@ -2286,6 +2286,7 @@ const steps = [
 
       wireCopyPromptButton(root, "#assessed-value-prompt-copy-btn", () => assessedValuePrompt);
 
+      root.querySelector("#asking-price-input")?.addEventListener("input", () => { if (typeof updateCompsPromptText === "function") updateCompsPromptText(); });
       if (isCommercial) {
         root.querySelector("#noi-research-notes-input").value = answers.noiResearchNotes || "";
         const noiInput = root.querySelector("#noi-input");
@@ -2364,9 +2365,13 @@ const steps = [
               ? `${answers.beds} bedroom(s), ${answers.baths} bathroom(s), ${answers.sqft ? answers.sqft + " square feet" : "[SQUARE FEET]"}`
               : (answers.sqft ? `${answers.sqft} square feet` : "[BEDROOMS/BATHROOMS/SQUARE FEET]"));
         // Pasted from the Zoning tab on Redfin listings (auto-fill step) -- lets the AI match comps on zoning.
-        const zoningLine = answers.zoningNotes && !isBusiness
-          ? `\n- Zoning details from the listing site's Zoning tab: ${answers.zoningNotes}`
+        const askingLiveVal = Number(root.querySelector("#asking-price-input")?.value || answers.askingPrice || 0);
+        const askingLine = askingLiveVal && !isBusiness && !isLand
+          ? `\n- Subject's asking price: $${askingLiveVal.toLocaleString()}`
           : "";
+        const zoningLine = (answers.zoningNotes && !isBusiness
+          ? `\n- Zoning details from the listing site's Zoning tab: ${answers.zoningNotes}`
+          : "") + askingLine;
         // Feeds both the "Current occupancy" line and the Income Approach paragraph below -- an
         // in-place NOI on a partially occupied or vacant property understates what it earns fully
         // leased, so Google AI needs to know the occupancy behind whatever NOI number it's given.
@@ -2410,7 +2415,8 @@ Search live for up to 3 comparable SOLD properties that meet ALL of these rules,
   : `. For multifamily specifically, also match unit count within the same bracket (2 to 4, 5 to 9, 10 to 19, or 20+ units) and similar unit mix (studios, 1BR, 2BR, etc.) where you can find that detail`) : ""}.
 2. Sold within the last 6 months — expand to 12 months only if this market or asset type doesn't have enough recent sales to work with.
 3. Within roughly 0.5 to 1 mile in urban or suburban areas, expanding up to 3 to 5 miles only in rural markets with limited inventory. Do not cross a major highway, river, or railroad line to find a comp if a comparable one exists closer, since that can put it in a functionally different submarket.
-4. Similar construction era/vintage and condition tier (turnkey/fully renovated, moderate deferred maintenance, or heavy deferred maintenance/needs a full renovation) — note each comp's tier explicitly, and flag any comp that recently had a new roof, updated plumbing, or modernized HVAC, since that inflates its price relative to what this property will still need.
+4. Similar construction era/vintage and condition tier (turnkey/fully renovated, moderate deferred maintenance, or heavy deferred maintenance/needs a full renovation) — note each comp's tier explicitly, and flag any comp that recently had a new roof, updated plumbing, or modernized HVAC, since that inflates its price relative to what this property will still need.${isMultifamilySubtype && !matchByUnitsOnly ? `
+5. Price per square foot within 10% of the SUBJECT's price per square foot (its asking price ÷ its square feet, from the asking price above or its listing). Drop any comp more than 10% above or below that. If the subject has no asking price anywhere, say so and use the median comp price per square foot as the benchmark instead.` : ""}
 
 If this is a non-disclosure state and you can't find actual sold prices, use active for-sale listings instead that meet the other rules, and clearly label them as asking prices, not confirmed sale prices.
 
@@ -2422,6 +2428,7 @@ For each comp, list:
 - Whether it sold vacant or with existing tenants/leases in place, and whether those leases were at or below current market rent
 - Estimated straight-line distance from the subject address, in miles
 - % difference vs the subject in square footage (or acreage), and for multifamily also in unit count: (Comp - Subject) / Subject x 100
+- Price per Square Foot (or per Acre) % difference vs the subject's own price per square foot (the subject's asking price ÷ its square feet, if it has an asking price)
 
 After listing the comps, calculate BOTH approaches below and reconcile them if they meaningfully disagree:
 
