@@ -30,6 +30,7 @@ For each comp, list:
 - Straight-line distance from the subject address, in miles
 - Total acreage (and square footage, if it's a small lot)
 - Price per Acre (or Price per Square Foot for small lots) — show both the raw price and, for comps older than 6 months, the time-adjusted price
+- Acreage % difference vs the subject: (Comp - Subject) / Subject x 100
 
 After listing the comps, calculate and show your work:
 1. Acreage Difference %: (Average Comp Acreage - Subject Acreage) / Subject Acreage x 100
@@ -40,9 +41,9 @@ If the value comes out lower than what you might initially expect, say so plainl
 At the very end of your response, after all analysis, output a structured summary block in EXACTLY this format (no deviations — this is machine-read):
 ---COMPS SUMMARY---
 SOLD COMPS:
-[For each sold comp: ADDRESS | PRICE | ACRES | PRICE/ACRE | DISTANCE | SOLD DATE (e.g. Jan 2025)]
+[For each sold comp: ADDRESS | PRICE | ACRES | PRICE/ACRE | DISTANCE | SOLD DATE (e.g. Jan 2025) | ACRES DIFF % (e.g. +12%)]
 ACTIVE COMPS:
-[For each active/for-sale listing used: ADDRESS | PRICE | ACRES | PRICE/ACRE | DISTANCE | DAYS ON MARKET (e.g. 45 days)]
+[For each active/for-sale listing used: ADDRESS | PRICE | ACRES | PRICE/ACRE | DISTANCE | DAYS ON MARKET (e.g. 45 days) | ACRES DIFF %]
 AS-IS VALUE RANGE: $[low] to $[high]
 AS-IS VALUE ESTIMATE: $[single best estimate]
 ---END SUMMARY---`;
@@ -55,11 +56,12 @@ Find recent comparable sales (comps) and an estimated After Repair Value (ARV) f
 - Address: ${addressLine || "[SUBJECT ADDRESS]"}
 - Details: ${detailsPart}${zoningLine}
 
-Search live for up to 3 properties that meet ALL of these rules, prioritizing the most recent and closest qualifying matches first:
+Search live for up to 3 SOLD properties that meet ALL of these rules, most recent and closest first. Also list any ACTIVE (for sale) or PENDING (under contract) listings that meet the same rules (sold comps carry the most weight):
 1. Sold within the last 12 months — strongly prefer comps sold within the last 6 months if there are enough to choose from. Comps older than 12 months don't count, no exceptions.
 2. Within a MAXIMUM of 1-mile STRAIGHT-LINE distance from the subject address (as the crow flies, not driving distance) — this is a hard limit, not a target, closer is always better. State your estimated straight-line distance for each one explicitly, and flag it clearly if you had to go close to the 1-mile edge because nothing closer was available.
 3. In excellent, fully remodeled, or brand-new condition — skip anything described as a fixer-upper, needing TLC, sold as-is, or a renovation/investment project.
 4. Same bedroom and bathroom count as the subject property (or as close as possible) — no bedroom or bathroom additions or conversions are planned, so a comp with more beds or baths would overstate what this property can actually sell for as-is. Also ideally a small starter home or bungalow, similar in size and character to the subject property.
+5. Price per square foot within 10% (sold, active and pending alike): take the median price per square foot of your candidates and drop any comp more than 10% above or below it.
 
 If this is a non-disclosure state and you can't find actual sold prices, use active for-sale listings instead that meet the other three rules, and clearly label them as asking prices, not confirmed sale prices.
 
@@ -68,7 +70,8 @@ For each comp, list:
 - Exact sale price (or asking price, if using the non-disclosure fallback), the exact date sold (or listed date for active comps), and for active for-sale listings also include how many days it has been on the market (days on market / DOM)
 - Estimated straight-line distance from the subject address, in miles
 - Bedrooms, bathrooms, and total square feet
-- Exact Price per Square Foot (price ÷ square feet)
+- Exact Price per Square Foot (price ÷ square feet) and its % difference from the median comp
+- Square footage % difference vs the subject: (Comp - Subject) / Subject x 100
 
 After listing the comps, calculate and show your work:
 1. Square Footage Difference %: (Average Comp SqFt - Subject SqFt) / Subject SqFt x 100
@@ -79,9 +82,11 @@ If the ARV comes out lower than what a bank's automated home value estimate woul
 At the very end of your response, after all analysis, output a structured summary block in EXACTLY this format (no deviations — this is machine-read):
 ---COMPS SUMMARY---
 SOLD COMPS:
-[For each sold comp: ADDRESS | PRICE | SQFT | PRICE/SQFT | BEDS | BATHS | DISTANCE | SOLD DATE (e.g. Jan 2025)]
+[For each sold comp: ADDRESS | PRICE | SQFT | PRICE/SQFT | BEDS | BATHS | DISTANCE | SOLD DATE (e.g. Jan 2025) | SQFT DIFF % (e.g. +8%) | PRICE/SQFT DIFF % (e.g. -3%)]
 ACTIVE COMPS:
-[For each active/for-sale listing used: ADDRESS | PRICE | SQFT | PRICE/SQFT | BEDS | BATHS | DISTANCE | DAYS ON MARKET (e.g. 45 days)]
+[For each active/for-sale listing used: ADDRESS | PRICE | SQFT | PRICE/SQFT | BEDS | BATHS | DISTANCE | DAYS ON MARKET (e.g. 45 days) | SQFT DIFF % | PRICE/SQFT DIFF %]
+PENDING COMPS:
+[Same columns as ACTIVE COMPS, for each pending listing used]
 ARV RANGE: $[low] to $[high]
 ARV ESTIMATE: $[single best estimate]
 ---END SUMMARY---`;
@@ -129,7 +134,7 @@ function parseAICompsResponse(text, isLand, isBusiness) {
     const comps = [];
     const lines = section.split("\n").map(l => l.trim()).filter(Boolean);
     for (const line of lines) {
-      if (/^(SOLD|ACTIVE|BUSINESS|ARV|AS-IS)/i.test(line)) continue;
+      if (/^(SOLD|ACTIVE|PENDING|BUSINESS|ARV|AS-IS)/i.test(line)) continue;
       const parts = line.split("|").map(p => p.trim());
       if (parts.length >= 2) {
         const comp = { address: parts[0] };
@@ -139,6 +144,7 @@ function parseAICompsResponse(text, isLand, isBusiness) {
           comp.pricePerUnit = parts[3] || "";
           comp.distance = parts[4] || "";
           comp.date = parts[5] || "";
+          comp.sizeDiff = parts[6] || "";
         } else if (isBusiness) {
           comp.revenue = parts[2] || "";
           comp.earnings = parts[3] || "";
@@ -152,6 +158,8 @@ function parseAICompsResponse(text, isLand, isBusiness) {
           comp.baths = parts[5] || "";
           comp.distance = parts[6] || "";
           comp.date = parts[7] || "";
+          comp.sizeDiff = parts[8] || "";
+          comp.ppsfDiff = parts[9] || "";
         }
         if (comp.address && comp.address.length > 3) comps.push(comp);
       }
@@ -161,10 +169,13 @@ function parseAICompsResponse(text, isLand, isBusiness) {
 
   const soldMatch = isBusiness
     ? block.match(/BUSINESS COMPS:\s*([\s\S]*?)(?=ARV RANGE:|AS-IS VALUE RANGE:|$)/i)
-    : block.match(/SOLD COMPS:\s*([\s\S]*?)(?=ACTIVE COMPS:|ARV RANGE:|AS-IS VALUE RANGE:|$)/i);
-  const activeMatch = !isBusiness && block.match(/ACTIVE COMPS:\s*([\s\S]*?)(?=ARV RANGE:|AS-IS VALUE RANGE:|$)/i);
+    : block.match(/SOLD COMPS:\s*([\s\S]*?)(?=ACTIVE COMPS:|PENDING COMPS:|ARV RANGE:|AS-IS VALUE RANGE:|$)/i);
+  const activeMatch = !isBusiness && block.match(/ACTIVE COMPS:\s*([\s\S]*?)(?=PENDING COMPS:|ARV RANGE:|AS-IS VALUE RANGE:|$)/i);
+  const pendingMatch = !isBusiness && block.match(/PENDING COMPS:\s*([\s\S]*?)(?=ARV RANGE:|AS-IS VALUE RANGE:|$)/i);
   const soldComps = soldMatch ? parseCompLines(soldMatch[1]) : [];
-  const activeComps = activeMatch ? parseCompLines(activeMatch[1]) : [];
+  // Pending (under contract) listings ride along in the active list (no new backend field), tagged so they show as pending.
+  const pendingComps = pendingMatch ? parseCompLines(pendingMatch[1]).map(c => Object.assign(c, { status: "Pending", date: ((c.date || "") + " · Pending").replace(/^ · /, "") })) : [];
+  const activeComps = (activeMatch ? parseCompLines(activeMatch[1]) : []).concat(pendingComps);
 
   return { arvLow, arvHigh, arvEstimate, soldComps, activeComps };
 }
@@ -2410,6 +2421,7 @@ For each comp, list:
 - Cap rate at time of sale, if publicly available or reasonably estimable (NOI ÷ sale price) — flag clearly if you had to estimate rather than find a reported number
 - Whether it sold vacant or with existing tenants/leases in place, and whether those leases were at or below current market rent
 - Estimated straight-line distance from the subject address, in miles
+- % difference vs the subject in square footage (or acreage), and for multifamily also in unit count: (Comp - Subject) / Subject x 100
 
 After listing the comps, calculate BOTH approaches below and reconcile them if they meaningfully disagree:
 
@@ -2523,15 +2535,15 @@ If this suggests the property is worth meaningfully less than expected, say so p
             // Build results display
             const fmt = n => n ? "$" + Number(n).toLocaleString() : "—";
             const compRow = (c, isLandComp) => isLandComp
-              ? `<tr><td>${c.address}</td><td>${fmt(c.price)}</td><td>${c.acres || "—"}</td><td>${c.pricePerUnit || "—"}</td><td>${c.distance || "—"}</td><td>${c.date || "—"}</td></tr>`
+              ? `<tr><td>${c.address}</td><td>${fmt(c.price)}</td><td>${c.acres || "—"}</td><td>${c.pricePerUnit || "—"}</td><td>${c.distance || "—"}</td><td>${c.date || "—"}</td><td>${c.sizeDiff || "—"}</td></tr>`
               : isBusiness
               ? `<tr><td>${c.address}</td><td>${fmt(c.price)}</td><td>${c.revenue || "—"}</td><td>${c.earnings || "—"}</td><td>${c.multiple || "—"}</td><td>${c.location || "—"}</td><td>${c.date || "—"}</td></tr>`
-              : `<tr><td>${c.address}</td><td>${fmt(c.price)}</td><td>${c.sqft || "—"}</td><td>${c.pricePerSqft || "—"}</td><td>${c.beds || "—"}</td><td>${c.baths || "—"}</td><td>${c.distance || "—"}</td><td>${c.date || "—"}</td></tr>`;
+              : `<tr><td>${c.address}</td><td>${fmt(c.price)}</td><td>${c.sqft || "—"}</td><td>${c.pricePerSqft || "—"}</td><td>${c.beds || "—"}</td><td>${c.baths || "—"}</td><td>${c.distance || "—"}</td><td>${c.date || "—"}</td><td>${[c.sizeDiff ? "size " + c.sizeDiff : "", c.ppsfDiff ? "$/sf " + c.ppsfDiff : ""].filter(Boolean).join(" · ") || "—"}</td></tr>`;
             const colHeaders = isLand
-              ? "<tr><th>Address</th><th>Price</th><th>Acres</th><th>Price/Acre</th><th>Distance</th><th>Date / DOM</th></tr>"
+              ? "<tr><th>Address</th><th>Price</th><th>Acres</th><th>Price/Acre</th><th>Distance</th><th>Date / DOM</th><th>Size diff</th></tr>"
               : isBusiness
               ? `<tr><th>Business Type</th><th>Sale Price</th><th>Revenue</th><th>${earningsType}</th><th>Multiple</th><th>Location</th><th>Date</th></tr>`
-              : "<tr><th>Address</th><th>Price</th><th>Sqft</th><th>$/Sqft</th><th>Beds</th><th>Baths</th><th>Distance</th><th>Date / DOM</th></tr>";
+              : "<tr><th>Address</th><th>Price</th><th>Sqft</th><th>$/Sqft</th><th>Beds</th><th>Baths</th><th>Distance</th><th>Date / DOM</th><th>Diff vs subject</th></tr>";
             const tableStyle = "width:100%;border-collapse:collapse;font-size:12px;margin-top:6px;";
             const tdStyle = "border:1px solid #e5e7eb;padding:5px 7px;";
             const soldRows = parsed.soldComps.map(c => compRow(c, isLand)).join("").replace(/<td>/g, `<td style="${tdStyle}">`).replace(/<th>/g, `<th style="${tdStyle}background:#f3f4f6;font-weight:600;">`);
@@ -4574,16 +4586,16 @@ function buildCompsHtml() {
   const tdS = "border:1px solid #e5e7eb;padding:5px 7px;font-size:12px;";
   const thS = tdS + "background:#f3f4f6;font-weight:600;";
   const colHeaders = isLand
-    ? `<tr><th style="${thS}">Address</th><th style="${thS}">Price</th><th style="${thS}">Acres</th><th style="${thS}">Price/Acre</th><th style="${thS}">Distance</th><th style="${thS}">Date / DOM</th></tr>`
+    ? `<tr><th style="${thS}">Address</th><th style="${thS}">Price</th><th style="${thS}">Acres</th><th style="${thS}">Price/Acre</th><th style="${thS}">Distance</th><th style="${thS}">Date / DOM</th><th style="${thS}">Size diff</th></tr>`
     : isBusiness
     ? `<tr><th style="${thS}">Business Type</th><th style="${thS}">Sale Price</th><th style="${thS}">Revenue</th><th style="${thS}">EBITDA/SDE</th><th style="${thS}">Multiple</th><th style="${thS}">Location</th><th style="${thS}">Date</th></tr>`
-    : `<tr><th style="${thS}">Address</th><th style="${thS}">Price</th><th style="${thS}">Sqft</th><th style="${thS}">$/Sqft</th><th style="${thS}">Beds</th><th style="${thS}">Baths</th><th style="${thS}">Distance</th><th style="${thS}">Date / DOM</th></tr>`;
+    : `<tr><th style="${thS}">Address</th><th style="${thS}">Price</th><th style="${thS}">Sqft</th><th style="${thS}">$/Sqft</th><th style="${thS}">Beds</th><th style="${thS}">Baths</th><th style="${thS}">Distance</th><th style="${thS}">Date / DOM</th><th style="${thS}">Diff vs subject</th></tr>`;
   const fmtC = n => n ? "$" + Number(n).toLocaleString() : "—";
   const rowHtml = c => isLand
-    ? `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.acres||"—")}</td><td style="${tdS}">${escapeHtml(c.pricePerUnit||"—")}</td><td style="${tdS}">${escapeHtml(c.distance||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td></tr>`
+    ? `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.acres||"—")}</td><td style="${tdS}">${escapeHtml(c.pricePerUnit||"—")}</td><td style="${tdS}">${escapeHtml(c.distance||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td><td style="${tdS}">${escapeHtml(c.sizeDiff||"—")}</td></tr>`
     : isBusiness
     ? `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.revenue||"—")}</td><td style="${tdS}">${escapeHtml(c.earnings||"—")}</td><td style="${tdS}">${escapeHtml(c.multiple||"—")}</td><td style="${tdS}">${escapeHtml(c.location||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td></tr>`
-    : `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.sqft||"—")}</td><td style="${tdS}">${escapeHtml(c.pricePerSqft||"—")}</td><td style="${tdS}">${escapeHtml(c.beds||"—")}</td><td style="${tdS}">${escapeHtml(c.baths||"—")}</td><td style="${tdS}">${escapeHtml(c.distance||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td></tr>`;
+    : `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.sqft||"—")}</td><td style="${tdS}">${escapeHtml(c.pricePerSqft||"—")}</td><td style="${tdS}">${escapeHtml(c.beds||"—")}</td><td style="${tdS}">${escapeHtml(c.baths||"—")}</td><td style="${tdS}">${escapeHtml(c.distance||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td><td style="${tdS}">${escapeHtml([c.sizeDiff?"size "+c.sizeDiff:"",c.ppsfDiff?"$/sf "+c.ppsfDiff:""].filter(Boolean).join(" · ")||"—")}</td></tr>`;
   let soldComps = [], activeComps = [];
   try { soldComps = answers.soldCompsJson ? JSON.parse(answers.soldCompsJson) : []; } catch(e) {}
   try { activeComps = answers.activeCompsJson ? JSON.parse(answers.activeCompsJson) : []; } catch(e) {}
@@ -7125,16 +7137,16 @@ function openDetail(lead) {
       const tdS = "border:1px solid #e5e7eb;padding:5px 7px;font-size:12px;";
       const thS = tdS + "background:#f3f4f6;font-weight:600;";
       const colHeaders = isLandLead
-        ? `<tr><th style="${thS}">Address</th><th style="${thS}">Price</th><th style="${thS}">Acres</th><th style="${thS}">Price/Acre</th><th style="${thS}">Distance</th><th style="${thS}">Date / DOM</th></tr>`
+        ? `<tr><th style="${thS}">Address</th><th style="${thS}">Price</th><th style="${thS}">Acres</th><th style="${thS}">Price/Acre</th><th style="${thS}">Distance</th><th style="${thS}">Date / DOM</th><th style="${thS}">Size diff</th></tr>`
         : isBusinessLead
         ? `<tr><th style="${thS}">Business Type</th><th style="${thS}">Sale Price</th><th style="${thS}">Revenue</th><th style="${thS}">EBITDA/SDE</th><th style="${thS}">Multiple</th><th style="${thS}">Location</th><th style="${thS}">Date</th></tr>`
-        : `<tr><th style="${thS}">Address</th><th style="${thS}">Price</th><th style="${thS}">Sqft</th><th style="${thS}">$/Sqft</th><th style="${thS}">Beds</th><th style="${thS}">Baths</th><th style="${thS}">Distance</th><th style="${thS}">Date / DOM</th></tr>`;
+        : `<tr><th style="${thS}">Address</th><th style="${thS}">Price</th><th style="${thS}">Sqft</th><th style="${thS}">$/Sqft</th><th style="${thS}">Beds</th><th style="${thS}">Baths</th><th style="${thS}">Distance</th><th style="${thS}">Date / DOM</th><th style="${thS}">Diff vs subject</th></tr>`;
       const fmtC = n => n ? "$" + Number(n).toLocaleString() : "—";
       const rowHtml = (c) => isLandLead
-        ? `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.acres||"—")}</td><td style="${tdS}">${escapeHtml(c.pricePerUnit||"—")}</td><td style="${tdS}">${escapeHtml(c.distance||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td></tr>`
+        ? `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.acres||"—")}</td><td style="${tdS}">${escapeHtml(c.pricePerUnit||"—")}</td><td style="${tdS}">${escapeHtml(c.distance||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td><td style="${tdS}">${escapeHtml(c.sizeDiff||"—")}</td></tr>`
         : isBusinessLead
         ? `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.revenue||"—")}</td><td style="${tdS}">${escapeHtml(c.earnings||"—")}</td><td style="${tdS}">${escapeHtml(c.multiple||"—")}</td><td style="${tdS}">${escapeHtml(c.location||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td></tr>`
-        : `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.sqft||"—")}</td><td style="${tdS}">${escapeHtml(c.pricePerSqft||"—")}</td><td style="${tdS}">${escapeHtml(c.beds||"—")}</td><td style="${tdS}">${escapeHtml(c.baths||"—")}</td><td style="${tdS}">${escapeHtml(c.distance||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td></tr>`;
+        : `<tr><td style="${tdS}">${escapeHtml(c.address||"")}</td><td style="${tdS}">${fmtC(c.price)}</td><td style="${tdS}">${escapeHtml(c.sqft||"—")}</td><td style="${tdS}">${escapeHtml(c.pricePerSqft||"—")}</td><td style="${tdS}">${escapeHtml(c.beds||"—")}</td><td style="${tdS}">${escapeHtml(c.baths||"—")}</td><td style="${tdS}">${escapeHtml(c.distance||"—")}</td><td style="${tdS}">${escapeHtml(c.date||"—")}</td><td style="${tdS}">${escapeHtml([c.sizeDiff?"size "+c.sizeDiff:"",c.ppsfDiff?"$/sf "+c.ppsfDiff:""].filter(Boolean).join(" · ")||"—")}</td></tr>`;
       let soldComps = [], activeComps = [];
       try { soldComps = lead["Sold Comps"] ? JSON.parse(lead["Sold Comps"]) : []; } catch(e) {}
       try { activeComps = lead["Active Comps"] ? JSON.parse(lead["Active Comps"]) : []; } catch(e) {}
