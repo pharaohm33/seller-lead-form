@@ -58,7 +58,7 @@ const SCR = {
   // Day-1 net cash flow per MONTH a bigger deal must have as is (the rule of thumb of 2026-11-17: deal size -> cash flow), linear between these points ($1M and under: the 0.1% rule above, which is case by case):
   //   $5M = $2k, $10M = $5k, $15M = $5k, $30M = $10k, $60M = $20k, $90M = $30k; above $90M the same share of the price ($30k / $90M); between $1M and $5M it rises from $1,000 to $2,000.
   HOLD_CF_SCHEDULE: { 1000000: 1000, 5000000: 2000, 10000000: 5000, 15000000: 5000, 30000000: 10000, 60000000: 20000, 90000000: 30000 },
-  FLIP_RESERVE_MONTHS: 6, LOGIC_VERSION: 4, LOG_KEY: "scrHoldLog", LOG_MAX: 300,
+  FLIP_RESERVE_MONTHS: 6, LOGIC_VERSION: 5, LOG_KEY: "scrHoldLog", LOG_MAX: 300,
   // New development (land): dual offer = cash, or the full asking price paid at sale/refinance within 24 months with $0 at closing.
   DEV_MONTHS: 24,
   OFFER_DAYS_FROM_TOMORROW: 14,      // the seller has two weeks, counted from the day after today
@@ -243,7 +243,10 @@ function scrPriceCore(d, f) {
         const cash = cashCapped ? scrRound(mao) : cashRaw;
         const baseDown = scrRound((scrDownTarget(hold) || (hold ? SCR.HOLD_DOWN_PCT : SCR.CARRY_DOWN)) * carry), dMin = scrRound(SCR.MIN_SELLER_CASH_PCT * carry);
         const targetFor = loan => Math.max(longFlip ? loan * SCR.HM_RATE / 100 / 12 * termMonths + buffer : SCR.CASHBACK_PCT * carry, hold ? 0 : loan * SCR.HM_RATE / 100 / 12 * SCR.FLIP_RESERVE_MONTHS);   // a flip: the buyer keeps at least 6 months of the hard money interest in reserve
-        const gap = (r, cac) => scrModel(carry, cac, asIs * r, asIs).cashBack - targetFor(asIs * r);
+        // A flip must also pay your fee: the generator's Acq / Bird Dog Fee (acq) is at least the greater of the wholesale minimum ($25,000) or 3% of value, the same floor as a hold. The LTV (then the
+        // seller's cash) is solved so BOTH the buyer's cash back and your fee clear their floors; if even the max LTV at the seller-cash floor can't, the offer is not feasible (it is never sent under the floor).
+        const feeFloor = Math.max(SCR.HOLD.WHOLESALE_MIN, SCR.HOLD.WHOLESALE_PCT * asIs);
+        const gap = (r, cac) => { const m = scrModel(carry, cac, asIs * r, asIs), g1 = m.cashBack - targetFor(asIs * r); return hold ? g1 : Math.min(g1, m.acq - feeFloor); };
         const minProfit = Math.max(SCR.MIN_PROFIT_PER_YEAR * years, SCR.MIN_PROFIT_PCT_OF_PRICE * carry);
         // Smallest LTV at which buyer cash back reaches its target for a given seller cash at closing (null = even the max LTV can't).
         const solveR = cac => {
@@ -251,7 +254,7 @@ function scrPriceCore(d, f) {
           if (gap(SCR.LTV_MIN, cac) > 0) return SCR.LTV_MIN;
           let lo = SCR.LTV_MIN, hi = SCR.LTV_MAX;
           for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (gap(m, cac) < 0) lo = m; else hi = m; }
-          return Math.round((lo + hi) / 2 * 1000) / 1000;
+          return Math.min(SCR.LTV_MAX, Math.ceil(hi * 1000 - 1e-9) / 1000);      // round UP: hi is the side that meets the targets (cash back and your fee), so the result never lands a dollar under
         };
         const profitAt = (cac, r) => profitFor(carry, cac, asIs * r);
         const notes = []; let capFail = false;
@@ -259,7 +262,7 @@ function scrPriceCore(d, f) {
         if (r === null) {
           // Shortfall at the max LTV: cut the seller's cash at closing until the buyer's cash back hits the target.
           r = SCR.LTV_MAX;
-          if (gap(r, dMin) < 0) { down = dMin; capFail = true; notes.push(`even at the ${SCR.MIN_SELLER_CASH_PCT * 100}% seller-cash floor the loan can't fund the target cash back`); }
+          if (gap(r, dMin) < 0) { down = dMin; capFail = true; notes.push(`even at the ${SCR.MIN_SELLER_CASH_PCT * 100}% seller-cash floor the loan can't fund the target cash back${hold ? "" : ` and your fee of at least ${scrMoney(feeFloor)}`}`); }
           else { let cLo = dMin, cHi = down; for (let i = 0; i < 40; i++) { const m = (cLo + cHi) / 2; if (gap(r, m) < 0) cHi = m; else cLo = m; } down = scrRound((cLo + cHi) / 2); notes.push(`max LTV reached, so the seller's cash at closing was cut from ${scrMoney(baseDown)} to ${scrMoney(down)} to cover the target cash back`); }
         }
         let profit = profitAt(down, r);

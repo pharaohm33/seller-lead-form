@@ -50,6 +50,12 @@ with sync_playwright() as p:
     check("cash back to the buyer and your Acq / Bird Dog Fee split the net cash 50 / 50, each clearing its floor", abs(strong["buyer"] - strong["wholesaler"]) <= 0.03 * strong["wholesaler"] + 1 and strong["wholesaler"] >= strong["fee"] - 1 and strong["buyerMonths"] >= 3, (strong["buyer"], strong["wholesaler"], strong["fee"], strong["buyerMonths"]))
     check("the 15% counter-raise is reported (not required)", isinstance(ltr["ceilOk"], bool) and isinstance(mf["ceilOk"], bool))
     flip = run(600000, 900000, 0, 0, 0, None, "flip")
+    FEE = """([price, arvLo, arvHi, rLo, rHi]) => { SCR.cfg.minDom = 0; SCR.cfg.asset = 'sf'; SCR.cfg.strategy = 'flip'; const d = { address: '1 A St, Tucson, AZ 85701', street: '1 A St', price, sqft: 1500, dom: 300 };
+      const f = { pwEquityPct: 100, arvLow: arvLo, arvHigh: arvHi, rehabLow: rLo, rehabHigh: rHi, tier: 'moderate' }; const p = scrPrice(d, f), m = scrModel(p.carryOffer, p.carryDown, p.hmLoan, p.asIs);
+      return { acq: m.acq, cashBack: m.cashBack, floor: Math.max(SCR.HOLD.WHOLESALE_MIN, SCR.HOLD.WHOLESALE_PCT * p.asIs), q: p.qualifies } }"""
+    for args in ([600000, 900000, 900000, 20000, 30000], [215000, 213000, 229000, 12000, 20000], [160000, 240000, 250000, 15000, 25000]):
+        fe = pg.evaluate(FEE, args)
+        check(f"fix & flip pays your fee: the generator's Acq / Bird Dog Fee is at least the greater of $25,000 or 3% of value (list {args[0]})", fe["acq"] >= fe["floor"] - 0.5 and fe["cashBack"] > 0, fe)
     check("fix & flip over $450,000 is untouched", not any("cash offer" in w or "cash flow" in w or "appraisal" in w for w in flip["why"]), flip["why"])
     # The seller is paid every month: a principal-only note pays at least MIN_NOTE_PMT, found by lowering the loan; every other rule still holds, otherwise the deal is skipped.
     PAY = """([price, arv, ltr, str_, minPay]) => { SCR.HOLD.MIN_NOTE_PMT = minPay; SCR.cfg.minDom = 0; SCR.cfg.asset = 'sf'; SCR.cfg.strategy = 'hold';
