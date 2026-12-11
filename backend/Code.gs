@@ -2490,3 +2490,9 @@ function fetchListing(body) {
   if (Object.keys(result).length === 0) return { ok: false, error: "No structured listing data found on that page. Try uploading a screenshot instead." };
   return { ok: true, data: result };
 }
+
+// Run this once from the editor (Run > testNewLeadEmail) to send yourself a sample "New Lead" note without submitting the form or touching the sheet.
+function testNewLeadEmail() {
+  return notifyNewLead({ role: 'Bird Dog / Connector', name: 'Test Notification', email: 'test@example.com', phone: '555-010-0000', street: '1 Test St', city: 'Tucson', state: 'AZ', zip: '85701',
+    assetType: 'Residential Property (1-4 units)', assetSubtype: '', marketStatus: 'On-Market' }, 'test-no-lead');
+}
