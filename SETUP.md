@@ -62,6 +62,12 @@ To sanity-check the deployment on its own, paste the Web App URL into a
 browser tab with `?action=ping` on the end — you should see
 `{"ok":true,"message":"Seller Lead Form backend is alive."}`.
 
+## New-lead notification email (replaces the Zapier zap)
+
+When someone submits the public form, `submitLead` emails you a "New Lead: <name>" note (role, their email, name and phone, the property address, asset type and market
+status). It goes to the Script Property `LEAD_NOTIFY_EMAIL`, or `ADMIN_EMAIL` when that is not set. It never emails the submitter, never blocks a lead from saving, and
+"Add to CRM" from the admin side sends nothing. After redeploying, turn off the Zapier zap "Google Sheets to Email (SendMySeller New Lead Notifications)" or you get two emails.
+
 ## Redeploying after a change
 
 If you (or I) ever change `Code.gs`, you must redeploy for it to take effect:

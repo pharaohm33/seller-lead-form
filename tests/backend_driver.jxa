@@ -2,7 +2,7 @@
 ObjC.import('Foundation');
 const rd = p => ObjC.unwrap($.NSString.stringWithContentsOfFileEncodingError(p, 4, $()));
 const CODE = rd('backend/Code.gs'), TESTS = rd('tests/backend_tests.js');
-let uuid = 0, fetches = 0, mails = 0;
+let uuid = 0, fetches = 0, mails = 0, lastMail = null;
 function MockSheet(name) { this.name = name; this.data = []; }
 MockSheet.prototype = {
   getLastRow() { return this.data.length; },
@@ -26,9 +26,9 @@ const mocks = {
   LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
   Utilities: { getUuid: () => 'id-' + (++uuid), computeHmacSha256Signature: () => [1, 2, 3] },
   UrlFetchApp: { fetch() { fetches++; return { getContentText: () => '{}' }; } },
-  MailApp: { sendEmail() { mails++; } },
+  MailApp: { sendEmail(m) { mails++; lastMail = m; } },
   ContentService: { createTextOutput: s => ({ setMimeType: () => s }), MimeType: { JSON: 'json' } },
-  M: { sheets: sheets, fetches: () => fetches, mails: () => mails }
+  M: { sheets: sheets, fetches: () => fetches, mails: () => mails, lastMail: () => lastMail, setProp: (k, v) => { props[k] = v; } }
 };
 const names = Object.keys(mocks);
 const f = new Function(...names, CODE + '\n' + TESTS + '\nreturn tests(M);');

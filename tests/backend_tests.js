@@ -39,6 +39,8 @@ function tests(M) {
   // 4. a real public submission is kept too, and the two can be cross referenced
   const pub = submitLead({ data: { role: 'Seller', name: 'Sam Seller', email: 'sam@example.com', phone: '520-555-0111', street: '12 Maple Ave', city: 'Tucson', state: 'AZ', zip: '85701', units: '1', assetType: 'Residential Property (1-4 units)', marketStatus: 'Off-Market' } });
   check('public submitLead still works', pub.ok === true || /agreement|MAO|Missing/.test(String(pub.error)), { pub });
+  const nm = M.lastMail();
+  check('a public submission emails YOU one New Lead note (to ADMIN_EMAIL, subject and body carry the lead), replacing the Zapier zap', !pub.ok || (M.mails() === 1 && nm.to === 'admin@example.com' && nm.subject === 'New Lead: Sam Seller' && /by a Seller email account sam@example\.com and their name: Sam Seller and phone number 520-555-0111\. The Lead Address is 12 Maple Ave, Tucson, AZ 85701\./.test(nm.body) && /Market Status: Off-Market/.test(nm.body)), { mails: M.mails(), nm });
   if (pub.ok) {
     const subs = adminGetSubmissions({}).submissions;
     check('public submission is logged', subs.some(s => s.source === 'Public form' && s.leadId === pub.leadId), { n: subs.length });
@@ -63,7 +65,7 @@ function tests(M) {
   const pubCrm = getCrmEntries({ email: EMAIL }).entries;
   check('the CRM gets a copy as Offer sent to cold lead', pubCrm.length === 1 && pubCrm[0].status === 'Offer sent to cold lead' && pubCrm[0].crmId === sent.crmId, { pubCrm: pubCrm.map(e => e.status) });
   check('public CRM never exposes Pre-LOI rows', !pubCrm.some(e => isPreLoiStatus(e.status)) && getCrmEntry({ email: EMAIL, crmId: a1.crmId }).ok === false, {});
-  check('no email or beehiiv call at any point', M.mails() === 0, { m: M.mails(), f: M.fetches() });
+  check('no email or beehiiv call at any point, other than the one New Lead note to you from the public submission', M.mails() === (pub.ok ? 1 : 0) && M.fetches() === 0, { m: M.mails(), f: M.fetches() });
 
   // 7. the audit log recorded every step
   const log = M.sheets['Pre-LOI Log'].data.slice(1).map(r => r[1]);
@@ -220,10 +222,11 @@ function tests(M) {
   check('setup: an offer with no lead and no submission', nl.ok && nlOffer && !nlOffer.leadId && !nlOffer.submissionId, { nlOffer });
   check('a lead cannot be made at a stage that does not exist (a SendMyBuyer word like Sold)', adminCreateLeadFromOffer({ offerId: nlOffer.offerId, status: 'Sold' }).ok === false && leadRows().filter(l => /77 Lone/.test(l['Street Address'])).length === 0, {});
   check('an unknown offer is refused', adminCreateLeadFromOffer({ offerId: 'nope', status: 'Negotiation' }).ok === false, {});
+  const mailsBeforeLone = M.mails();
   const lone = adminCreateLeadFromOffer({ offerId: nlOffer.offerId, status: 'Negotiation' });
   const loneLead = leadRows().find(l => l['Lead ID'] === lone.leadId);
   check('the lead is made at the stage asked for, from the offer, and the offer is linked to it', lone.ok && lone.how === 'created' && loneLead['Status'] === 'Negotiation' && loneLead['Street Address'] === '77 Lone Offer Rd' && loneLead['Seller Contact Email'] === 'hunter@broker.com' && adminGetOffers({}).offers.find(o => /77 Lone/.test(o.street)).leadId === lone.leadId, { lone, loneLead });
-  check('it notes where the lead came from, and sends no email and calls no beehiiv', getLeads({}).leads.find(l => l['Lead ID'] === lone.leadId).notes.some(n => /Lead made from the offer/.test(n.note)) && M.mails() === 0, {});
+  check('it notes where the lead came from, and sends no email and calls no beehiiv', getLeads({}).leads.find(l => l['Lead ID'] === lone.leadId).notes.some(n => /Lead made from the offer/.test(n.note)) && M.mails() === mailsBeforeLone, {});
   const lone2 = adminCreateLeadFromOffer({ offerId: nlOffer.offerId, status: 'Verbally Accepted But Not Signed' });
   check('asking again moves the same lead, never a second lead for the property', lone2.ok && lone2.how === 'moved' && lone2.leadId === lone.leadId && leadRows().filter(l => /77 Lone/.test(l['Street Address'])).length === 1 && leadRows().find(l => l['Lead ID'] === lone.leadId)['Status'] === 'Verbally Accepted But Not Signed', { lone2 });
   // 13c. a lead added by hand at a stage, for a deal with no offer, submission or Pre-LOI

@@ -11,6 +11,8 @@
  *   ADMIN_EMAIL         - where recovery emails are sent (fixed, not caller-supplied)
  *   SESSION_SECRET      - random long string, used to sign session tokens
  *   SHARED_SECRET       - (optional) simple app key the frontend also sends
+ *   LEAD_NOTIFY_EMAIL   - (optional) where the "New Lead" notification goes when someone submits the public form;
+ *                         falls back to ADMIN_EMAIL. Replaces the Zapier "Google Sheets to Email" zap.
  *   BEEHIIV_API_KEY, BEEHIIV_PUBLICATION_ID - (optional) every submitter is
  *                         synced to beehiiv, tagged 'seller-lead' plus a
  *                         role/state tag, so a real email only ever goes
@@ -561,9 +563,31 @@ function submitLead(body) {
 
   try { logSubmission('Public form', 'see Leads', d, { leadId: leadId }); } catch (err) { /* the log must never block a real submission */ }
 
+  notifyNewLead(d, leadId);
+
   beehiivUpsertSubscriber(d.email, d.name, leadTags(d.role, d.state));
 
   return { ok: true, leadId: leadId };
+}
+
+// Emails YOU (never the submitter) a "New Lead" note the moment the public form is submitted: it replaces the Zapier zap "Google Sheets to Email (SendMySeller New Lead
+// Notifications)", which needed a paid Zapier plan for its filter step. Goes to LEAD_NOTIFY_EMAIL, else ADMIN_EMAIL (Script Properties; no address is kept in this public file).
+// Plain text, same fields the zap sent. Never throws: a mail hiccup (or the daily MailApp quota) must never block a real lead from saving.
+function notifyNewLead(d, leadId) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const to = props.getProperty('LEAD_NOTIFY_EMAIL') || props.getProperty('ADMIN_EMAIL');
+    if (!to) return false;
+    const one = function (v) { return String(v === undefined || v === null ? '' : v).replace(/[\r\n]+/g, ' ').trim(); };
+    const address = [one(d.street), one(d.city), one(d.state)].filter(String).join(', ') + (d.zip ? ' ' + one(d.zip) : '');
+    const body = 'New lead registered on sendmyseller.com by a ' + one(d.role) + ' email account ' + one(d.email) + ' and their name: ' + one(d.name) +
+      ' and phone number ' + one(d.phone) + '. The Lead Address is ' + address + '.\n\n' +
+      'Asset Type: ' + one(d.assetType) + '\nAsset Subtype: ' + (one(d.assetSubtype) || 'No data') + '\nMarket Status: ' + one(d.marketStatus) + '\nLead ID: ' + leadId + '\n';
+    MailApp.sendEmail({ to: to, subject: 'New Lead: ' + one(d.name), body: body });
+    return true;
+  } catch (err) {
+    return false;
+  }
 }
 
 // Shared by submitLead and earlyCaptureLead so their tag lists can never
